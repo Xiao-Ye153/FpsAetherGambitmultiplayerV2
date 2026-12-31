@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { init, gen, ap } from '../lib/engine/chess'
+import { init, gen, ap, legal, inChk, kSq, status } from '../lib/engine/chess'
 import { NAME } from '../lib/game/pieces'
 import { SKINS, applySkin, makePiece } from '../lib/game/skins'
 import { loadWood, WOOD } from '../lib/game/wood'
@@ -21,6 +21,7 @@ import { KIT, SPELLS, DIFF } from '../lib/game/kits'
 import { pick as botPick } from '../lib/engine/bot'
 import Lobby from './Lobby'
 import Multiplayer from './Multiplayer'
+import type { Mode } from './ModePick'
 import type { Session } from '../lib/net/session'
 const VAL: any = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 }
 const wp = (i: number) => new THREE.Vector3((i & 7) - 3.5, 0, (i >> 3) - 3.5)
@@ -37,6 +38,10 @@ export default function Game() {
   // multiplayer & galeri
   const [mpOpen, setMpOpen] = useState(false), [match, setMatch] = useState<any>(null), [note, setNote] = useState(''), [again, setAgain] = useState({ me: false, them: false })
   const [ping, setPing] = useState(0), [join, setJoin] = useState(''), [gallery, setGallery] = useState(false), [preview, setPreview] = useState(false)
+  // mode lawan bot (di multiplayer, mode ditentukan room)
+  const [mode, setModeS] = useState<Mode>(() => { try { return localStorage.getItem('ga_mode') === 'normal' ? 'normal' : 'duel' } catch { return 'duel' } })
+  const [drawn, setDrawn] = useState('')
+  const setMode = (v: Mode) => { setModeS(v); api.current.mode = v; try { localStorage.setItem('ga_mode', v) } catch {} }
   const full = () => { const d: any = document, e: any = d.documentElement; if (d.fullscreenElement) d.exitFullscreen(); else (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e) }
   const setG = (c: any) => { setGfxS(c); try { localStorage.setItem('ga_gfx2', JSON.stringify(c)) } catch {} api.current.setGfx(c) }
   const pick = (i: number) => { setSkin(i); api.current.setSkin(i) }, pickBg = (i: number) => { setBgS(i); api.current.setBg(i) }
@@ -56,7 +61,10 @@ export default function Game() {
     const pcs = new THREE.Group(), marks = new THREE.Group(); sc.add(pcs, marks)
     let sk = 0, S: any = init(), sel = -1, busy = false, moves: any[] = []
     const A = api.current, st = new Stage(sc, hemi, sun, floor, mT), fx = new Fx(st), rig = new Rig(R), orb = { az: 0, el: .95, d: 13 }, tgt = new THREE.Vector3(0, 0, .5), cin: any = { on: false, id: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 42 }, cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)); st.PG = pcs
-    setEnv(rig.env)
+    setEnv(rig.env); A.mode = mode
+    const normal = () => (A.match ? A.match.mode : A.mode) === 'normal'
+    const movesFor = (w: boolean): any[] => normal() ? legal(S) : gen(S.b, S.c, w)
+    const posKey = () => S.b.join(',') + S.t + JSON.stringify(S.c) + (S.ep ?? '')
     const camPos = () => new THREE.Vector3(Math.sin(orb.az) * Math.cos(orb.el), Math.sin(orb.el), Math.cos(orb.az) * Math.cos(orb.el)).multiplyScalar(orb.d).add(tgt), ease = (k: number) => k * k * (3 - 2 * k)
     // ---------- kamera sinematik ----------
     // di layar tegak kamera mundur sedikit supaya titan tidak terpotong
@@ -75,28 +83,48 @@ export default function Game() {
       lines: () => { const e = document.getElementById('lines'); if (!e) return; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on') },
       orbit: (P: any, r: number, h: number, a0: number, a1: number, d: number) => { const id = takeCam(), p0 = cin.pos.clone(), l = new THREE.Vector3(P.x, .8, P.z), l0 = cin.look.clone(); return st.tw(d, (k: number) => { if (id !== cin.id) return; const a = a0 + (a1 - a0) * ease(k), m = Math.min(1, k * 3); cin.pos.lerpVectors(p0, fit(new THREE.Vector3(P.x + Math.sin(a) * r, h, P.z + Math.cos(a) * r), l), ease(m)); cin.look.lerpVectors(l0, l, ease(m)) }) }
     }
-    const resize = () => { R.setPixelRatio(pixelRatio(A.gfx, innerWidth, innerHeight)); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); const tall = cam.aspect < .8; orb.d = tall ? 17 : cam.aspect < 1.3 ? 11.5 : 9.4; if (tall) orb.el = 1.1; rig.resize(innerWidth, innerHeight) }
+    const resize = () => { R.setPixelRatio(pixelRatio(A.gfx, innerWidth, innerHeight)); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); const tall = cam.aspect < .8; // layar tegak: mundur secukupnya supaya kolom a & h tetap terlihat dan bisa diketuk
+      orb.d = tall ? Math.min(30, Math.max(17, 4.05 / (Math.tan(21 * Math.PI / 180) * cam.aspect) + 1.6)) : cam.aspect < 1.3 ? 11.5 : 9.4; if (tall) orb.el = 1.1; rig.resize(innerWidth, innerHeight) }
     resize(); addEventListener('resize', resize)
     // ---------- papan ----------
     const sync = (m?: any) => { pcs.children.slice().forEach(c => pcs.remove(c)); S.b.forEach((p: string, i: number) => { if (!p) return; const g = makePiece(sk, p.toLowerCase(), isW(p)); g.scale.setScalar(SKINS[sk].std ? 1.12 : 1.22); if (isW(p)) g.rotation.y = Math.PI; const to = wp(i); g.position.copy(m && m.t === i ? wp(m.f) : to); g.userData.to = to; g.userData.sq = i; pcs.add(g) }) }
     const mark = () => { marks.children.slice().forEach(c => marks.remove(c)); pcs.children.forEach((g: any) => { g.userData.to.y = g.userData.sq === sel ? .38 : 0 }); if (sel < 0) return; const add = (i: number, col: number, r: number) => { const m = new THREE.Mesh(new THREE.RingGeometry(r * .6, r, 28), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.copy(wp(i)).setY(.07); marks.add(m) }
       add(sel, 0x4aa8ff, .46); for (const m of moves) add(m.t, m.x ? 0xff4a3a : 0xffffff, m.x ? .44 : .22) }
     const over = (): string => S.b.includes('k') ? (S.b.includes('K') ? '' : 'b') : 'w'
-    const turnText = () => { const M = A.match; if (!M) return S.t === 'w' ? 'Giliran putih' : 'Bot berpikir…'; return (S.t === 'w') === M.white ? `Giliranmu (${M.white ? 'Putih' : 'Hitam'})` : `Giliran ${M.foe}…` }
-    const finish = (w: string) => { setWon(w === (A.match && !A.match.white ? 'b' : 'w')); setPhase('end') }
+    const turnText = () => { const M = A.match, skak = normal() && inChk(S) ? 'Skak! ' : ''; if (!M) return skak + (S.t === 'w' ? 'Giliran putih' : 'Bot berpikir…'); return skak + ((S.t === 'w') === M.white ? `Giliranmu (${M.white ? 'Putih' : 'Hitam'})` : `Giliran ${M.foe}…`) }
+    const finish = (w: string, why = '') => { A.ended = true; setDrawn(why); setWon(w === (A.match && !A.match.white ? 'b' : 'w')); setPhase('end') }
     const settle = async (m: any, winnerAttacker: boolean | null, skip = false) => {
+      const quietMove = !m.x && S.b[m.f].toLowerCase() !== 'p'
       if (winnerAttacker === false) { const b = S.b.slice(); b[m.f] = ''; S = { ...S, b, t: S.t === 'w' ? 'b' : 'w' }; sync() } else { S = ap(S, m); sync(skip ? undefined : m) }
-      sel = -1; moves = []; mark(); const o = over(); if (o) return finish(o); setInfo(turnText())
+      if (!normal()) S.ep = null // en passant hanya di mode Biasa
+      sel = -1; moves = []; mark()
+      if (!normal()) { const o = over(); if (o) return finish(o); return setInfo(turnText()) }
+      A.quiet = quietMove ? (A.quiet || 0) + 1 : 0
+      const key = posKey(), seen = A.seen[key] = (A.seen[key] || 0) + 1, res = status(S)
+      if (res === 'mate') return checkmate()
+      if (res === 'stale') return finish('draw', 'Pat: tidak ada langkah sah, tapi raja tidak diskak.')
+      if (res === 'material') return finish('draw', 'Bidak yang tersisa tidak cukup untuk skakmat.')
+      if (seen >= 3) return finish('draw', 'Posisi yang sama terulang tiga kali.')
+      if (A.quiet >= 100) return finish('draw', '50 langkah tanpa makan bidak atau gerak pion.')
+      setInfo(turnText())
+    }
+    // skakmat: bidak yang menyekak mengeksekusi raja lawan dengan animasi kill
+    const checkmate = async () => {
+      const ep = A.epoch, winner = S.t === 'w' ? 'b' : 'w', k = kSq(S.b, S.t === 'w'), hit = gen(S.b, {}, winner === 'w').find((x: any) => x.t === k)
+      busy = true; setInfo('Skakmat!'); await new Promise(r => setTimeout(r, 700)); if (ep !== A.epoch) return
+      if (hit) await kill(hit, true)
+      if (ep !== A.epoch) return
+      finish(winner)
     }
     // ---------- animasi kill ----------
     const cinematic = async (f: any, v: any, ty: string, Aw: THREE.Vector3, Vw: THREE.Vector3, vWhite: boolean, k: any) => {
       const vp = { g: v, w: vWhite }, ep = A.epoch; f.userData.busy = v.userData.busy = true; setInfo(k.n); setCine({ n: k.n, sub: 'FINISHING MOVE' }); setKilling(true)
       const title = (n: string) => setCine({ n, sub: 'PEMANGGILAN', low: true })
       try { await k.f({ g: f, A: Aw, V: Vw, D: Vw.clone().sub(Aw).normalize(), hit: (big?: boolean) => { if (v.parent) fx.impact(Vw, vp, big) }, cx, v, st, ty, title }) } catch (e) { console.error(e) }
-      setCine(null); setKilling(false); A.skip = false; if (ep !== A.epoch) return; if (cin.on) await cx.back(); cx.reset(); if (v.parent) fx.impact(Vw, vp)
+      setCine(null); setKilling(false); A.skip = false; if (ep !== A.epoch) return cx.reset(); if (cin.on) await cx.back(); cx.reset(); if (v.parent) fx.impact(Vw, vp)
     }
     const kill = async (m: any, att: boolean) => {
-      const fs = att ? m.f : m.t, vs = att ? m.t : m.f, f: any = pcs.children.find((c: any) => c.userData.sq === fs), v: any = pcs.children.find((c: any) => c.userData.sq === vs); if (!f || !v) return
+      const fs = att ? m.f : m.t, vs = att ? (m.ep ?? m.t) : m.f, f: any = pcs.children.find((c: any) => c.userData.sq === fs), v: any = pcs.children.find((c: any) => c.userData.sq === vs); if (!f || !v) return
       const ty = S.b[fs].toLowerCase(), list = FINISH[ty]
       // multiplayer: kedua layar harus memutar animasi yang sama
       const idx = A.match ? (A.duelId * 7 + m.f * 5 + m.t * 3) % list.length : Math.random() * list.length | 0
@@ -106,7 +134,9 @@ export default function Game() {
       busy = true; const ep = A.epoch, M = A.match, mover = S.t === 'w', iAmWhite: boolean = M ? M.white : true, myTurn = mover === iAmWhite
       A.ply = (A.ply || 0) + 1; A.duelId = (A.match ? A.game : 0) * 1000 + A.ply
       if (M && myTurn) A.ses?.send({ t: 'move', f: m.f, to: m.t })
-      if (m.x) { // tangkapan → duel FPS
+      if (m.x && normal()) { // mode Biasa: langsung animasi kill
+        await kill(m, true); if (ep !== A.epoch) return; await settle(m, true)
+      } else if (m.x) { // mode Duel: tangkapan → duel FPS
         const a = S.b[m.f].toLowerCase(), d = S.b[m.t].toLowerCase(), wT = mover ? a : d, bT = mover ? d : a, mine = iAmWhite ? wT : bT, theirs = iAmWhite ? bT : wT
         setVs([wT, bT]); setPt(mine); setEt(theirs); setRun(false); A.dueling = true; setPhase('vs'); await runVS(R, rig, sk, wT, bT, 2100); if (ep !== A.epoch) return A.loop?.(); setPhase('duel')
         const net = M && A.ses ? { id: A.duelId, host: A.ses.host, white: iAmWhite, ses: A.ses, foeSpell: M.foeSpell } : null
@@ -114,22 +144,25 @@ export default function Game() {
         const attWins = win === myTurn
         await kill(m, attWins); if (ep !== A.epoch) return; await settle(m, attWins)
       } else await settle(m, null)
+      if (ep !== A.epoch) return
       busy = false
       if (M) return pump()
-      if (S.t === 'b' && !over()) setTimeout(async () => { if (ep !== A.epoch) return; const ms = gen(S.b, S.c, false); if (!ms.length) return finish('w')
+      if (S.t === 'b' && !over() && !A.ended) setTimeout(async () => { if (ep !== A.epoch) return
+        if (normal()) { const best = botPick(S, DIFF[A.diff ?? 1].lv); if (best) await play(best); return }
+        const ms = gen(S.b, S.c, false); if (!ms.length) return finish('w')
         const sc2 = (x: any) => (x.x ? (VAL[S.b[x.t].toLowerCase()] || 0) * 10 : 0) + Math.random() * 6 + (x.f >> 3 < x.t >> 3 ? 1 : 0), king = ms.find((x: any) => x.x && S.b[x.t] === 'K'), lv = DIFF[A.diff ?? 1].lv, m2 = king || (lv && botPick(S, lv)) || ms.sort((a: any, b: any) => sc2(b) - sc2(a))[0]; await play(m2) }, 700)
     }
     // langkah lawan (multiplayer): diproses hanya kalau layar kita sudah selesai menganimasikan
     const pump = () => {
       const M = A.match; if (!M || busy || over() || !A.inbox?.length || (S.t === 'w') === M.white) return
-      const msg = A.inbox.shift(), m = gen(S.b, S.c, S.t === 'w').find((x: any) => x.f === msg.f && x.t === msg.to)
+      const msg = A.inbox.shift(), m = movesFor(S.t === 'w').find((x: any) => x.f === msg.f && x.t === msg.to)
       if (m) void play(m); else console.warn('Langkah lawan tidak valid', msg)
     }
     const click = (e: PointerEvent) => { const mw: boolean = A.match ? A.match.white : true; if (busy || A.lost || (S.t === 'w') !== mw || over()) return
       const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), cam); const p = new THREE.Vector3(); if (!r.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return
       const f = Math.round(p.x + 3.5), rk = Math.round(p.z + 3.5); if (f < 0 || f > 7 || rk < 0 || rk > 7) { sel = -1; moves = []; return mark() } const i = rk * 8 + f
       const m = moves.find(x => x.t === i); if (sel >= 0 && m) { sel = -1; const mm = m; moves = []; mark(); return void play(mm) }
-      if (S.b[i] && isW(S.b[i]) === mw) { sel = i; moves = gen(S.b, S.c, mw).filter((x: any) => x.f === i); mark() } else { sel = -1; moves = []; mark() } }
+      if (S.b[i] && isW(S.b[i]) === mw) { sel = i; moves = movesFor(mw).filter((x: any) => x.f === i); mark() } else { sel = -1; moves = []; mark() } }
     const ptr = new Map<number, any>(); let drag = false, pd = 0
     const down = (e: PointerEvent) => { if (A.dueling) return; ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag = false; pd = 0 }
     const move = (e: PointerEvent) => { const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y, d = (a: any[]) => Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)
@@ -137,12 +170,12 @@ export default function Game() {
       pd += Math.abs(dx) + Math.abs(dy); if (pd > 10) { drag = true; orb.az -= dx * .006; orb.el = cl(orb.el + dy * .005, .3, 1.4) } p.x = e.clientX; p.y = e.clientY }
     const up = (e: PointerEvent) => { if (ptr.has(e.pointerId) && !drag && ptr.size === 1) click(e); ptr.delete(e.pointerId) }, wheel = (e: WheelEvent) => { orb.d = cl(orb.d + e.deltaY * .01, 5, 30) }
     const cvEl = cv.current!; cvEl.addEventListener('pointerdown', down); cvEl.addEventListener('wheel', wheel, { passive: true }); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
-    A.newGame = () => { A.epoch = (A.epoch || 0) + 1; S = init(); sel = -1; moves = []; busy = false; A.ply = 0; A.inbox = []; cx.reset(); sync(); mark(); setInfo(turnText()) }
+    A.newGame = () => { A.epoch = (A.epoch || 0) + 1; S = init(); sel = -1; moves = []; busy = false; A.ply = 0; A.inbox = []; A.ended = false; A.quiet = 0; A.seen = { [posKey()]: 1 }; setDrawn(''); cx.reset(); sync(); mark(); setInfo(turnText()) }
     // ---------- multiplayer ----------
     A.startMatch = (ses: Session, raw: any) => {
       A.offs?.forEach((f: any) => f()); A.ses = ses
       const h = ses.host, white: boolean = h ? raw.hostWhite : !raw.hostWhite, foe: string = h ? raw.names.guest : raw.names.host
-      const M = A.match = { raw, white, foe, me: h ? raw.names.host : raw.names.guest, foeSpell: h ? raw.spells.guest : raw.spells.host, spell: h ? raw.spells.host : raw.spells.guest }
+      const M = A.match = { raw, mode: raw.mode, white, foe, me: h ? raw.names.host : raw.names.guest, foeSpell: h ? raw.spells.guest : raw.spells.host, spell: h ? raw.spells.host : raw.spells.guest }
       A.game = raw.gid; A.lost = A.meAgain = A.themAgain = false; chooseSpell(M.spell); setAgain({ me: false, them: false }); setNote('')
       orb.az = white ? 0 : Math.PI; A.bg = raw.bg; setBgS(raw.bg); st.setBg(raw.bg); rig.tune(sc)
       A.newGame(); setMatch(M); setMpOpen(false); setPhase('board')
@@ -190,9 +223,9 @@ export default function Game() {
 
   return (<>
     <canvas ref={cv} />
-    {phase === 'board' && !preview && <><div className="top serif" style={{ top: 'calc(66px + env(safe-area-inset-top,0px))' }}>{info}{match && <small className="vsline">{match.me} ({match.white ? 'Putih' : 'Hitam'}) vs {match.foe}{ping ? ` · ${ping} ms` : ''}</small>}</div><div style={{ position: 'fixed', right: 12, top: 'calc(10px + env(safe-area-inset-top,0px))', display: 'flex', gap: 8 }}><button onClick={full}>⛶</button><button onClick={() => setGp(true)}>Grafik</button><button onClick={() => pickBg((bg + 1) % BGS.length)}>Latar</button><button onClick={() => pick((skin + 1) % SKINS.length)}>Model</button>{match && <button onClick={() => { if (confirm('Keluar dari pertandingan?')) api.current.leave() }}>Keluar</button>}</div></>}
-    {phase === 'menu' && !gp && !mpOpen && !gallery && <Lobby diff={diff} setDiff={(i: number) => { setDiff(i); api.current.diff = i }} spell={spell} setSpell={chooseSpell} skinName={SKINS[skin].n} nextSkin={() => pick((skin + 1) % SKINS.length)} bgName={BGS[bg].n} nextBg={() => pickBg((bg + 1) % BGS.length)} openGfx={() => setGp(true)} openSet={() => setSetOpen(true)} full={full} openMp={() => { au(); setMpOpen(true) }} openGallery={() => { au(); setGallery(true) }} start={() => { au(); api.current.newGame(); setPhase('board') }} />}
-    {phase === 'menu' && mpOpen && <Multiplayer initialCode={join} spell={spell} setSpell={chooseSpell} bg={bg} onBg={pickBg} openGfx={() => setGp(true)} openSet={() => setSetOpen(true)} onStart={(s: Session, m: any) => { au(); api.current.startMatch(s, m) }} onBack={() => { setMpOpen(false); setJoin(''); history.replaceState(null, '', location.pathname) }} />}
+    {phase === 'board' && !preview && <><div className="top serif" style={{ top: 'calc(66px + env(safe-area-inset-top,0px))' }}>{info}{match && <small className="vsline">{match.mode === 'normal' ? 'Biasa' : 'Duel'}: {match.me} ({match.white ? 'Putih' : 'Hitam'}) vs {match.foe}{ping ? ` · ${ping} ms` : ''}</small>}</div><div style={{ position: 'fixed', right: 12, top: 'calc(10px + env(safe-area-inset-top,0px))', display: 'flex', gap: 8 }}><button onClick={full}>⛶</button><button onClick={() => setGp(true)}>Grafik</button><button onClick={() => pickBg((bg + 1) % BGS.length)}>Latar</button><button onClick={() => pick((skin + 1) % SKINS.length)}>Model</button>{match && <button onClick={() => { if (confirm('Keluar dari pertandingan?')) api.current.leave() }}>Keluar</button>}{!match && !killing && <button onClick={() => { if (confirm('Kembali ke lobby? Permainan ini diulang dari awal.')) { api.current.newGame(); setPhase('menu') } }}>Lobby</button>}</div></>}
+    {phase === 'menu' && !gp && !mpOpen && !gallery && <Lobby diff={diff} setDiff={(i: number) => { setDiff(i); api.current.diff = i }} spell={spell} setSpell={chooseSpell} skinName={SKINS[skin].n} nextSkin={() => pick((skin + 1) % SKINS.length)} bgName={BGS[bg].n} nextBg={() => pickBg((bg + 1) % BGS.length)} openGfx={() => setGp(true)} openSet={() => setSetOpen(true)} full={full} openMp={() => { au(); setMpOpen(true) }} openGallery={() => { au(); setGallery(true) }} mode={mode} setMode={setMode} start={() => { au(); api.current.mode = mode; api.current.newGame(); setPhase('board') }} />}
+    {phase === 'menu' && mpOpen && <Multiplayer initialCode={join} initialMode={mode} spell={spell} setSpell={chooseSpell} bg={bg} onBg={pickBg} openGfx={() => setGp(true)} openSet={() => setSetOpen(true)} onStart={(s: Session, m: any) => { au(); api.current.startMatch(s, m) }} onBack={() => { setMpOpen(false); setJoin(''); history.replaceState(null, '', location.pathname) }} />}
     {phase === 'menu' && gallery && <div className="ov gal"><h1 className="serif">Galeri Kill</h1><p>Tonton pemanggilan titan tiap bidak.</p><div className="galgrid">{Object.keys(TITAN_NAMES).map(t => <div key={t}><b className="serif">{NAME[t]}</b>{TITAN_NAMES[t].map((n, j) => <button key={n} onClick={() => api.current.preview(t, j + 2 * (Math.random() * 5 | 0))}>{n}</button>)}</div>)}</div><button onClick={() => setGallery(false)}>Tutup</button></div>}
     {killing && <button className="skip" onClick={() => { api.current.skip = true }}>Lewati ⏭</button>}
     {phase === 'vs' && <div className="vs serif"><div className="a">{NAME[vs[0]]}</div><div className="b">{NAME[vs[1]]}</div><div className="vsm serif">Vs</div></div>}
@@ -210,7 +243,7 @@ export default function Game() {
     {gp && <GfxPanel c={gfx} set={setG} close={() => setGp(false)} />}
     <div className={'lb t' + (cine ? ' on' : '')} /><div className={'lb b' + (cine ? ' on' : '')} />{cine && cine.n && <div key={cine.n + cine.sub} className={'cut' + (cine.low ? ' low' : '')}><i /><b className="serif">{cine.n}</b><u>{cine.sub}</u></div>}<div id="lines" className="lines" /><div id="flash" className="flash" />
     {match && note && phase !== 'duel' && phase !== 'vs' && !killing && <div className="ov" style={{ zIndex: 22 }}><h1 className="serif" style={{ fontSize: 40 }}>Lawan keluar</h1><p>{note}</p><button onClick={() => { api.current.leave(); setMpOpen(true) }}>Kembali ke multiplayer</button><button onClick={() => api.current.leave()}>Ke lobby utama</button></div>}
-    {phase === 'end' && !note && <div className="ov"><h1 className="serif">{won ? 'Skakmat' : 'Rajamu jatuh'}</h1><p>{match ? (won ? `Raja ${match.foe} tumbang.` : `${match.foe} menjatuhkan rajamu.`) : won ? 'Raja hitam tumbang.' : 'Bot menjatuhkan rajamu.'}</p>
+    {phase === 'end' && !note && <div className="ov"><h1 className="serif">{drawn ? 'Remis' : won ? 'Skakmat' : 'Rajamu jatuh'}</h1><p>{drawn ? drawn : match ? (won ? `Raja ${match.foe} tumbang.` : `${match.foe} menjatuhkan rajamu.`) : won ? 'Raja hitam tumbang.' : 'Bot menjatuhkan rajamu.'}</p>
       {match ? <><button disabled={again.me} onClick={() => api.current.rematch()}>{again.me ? 'Menunggu lawan…' : again.them ? 'Lawan ngajak lagi: terima' : 'Main lagi (tukar warna)'}</button><button onClick={() => api.current.leave()}>Keluar room</button></>
         : <><button onClick={() => { api.current.newGame(); setPhase('board') }}>Main lagi</button><button onClick={() => { api.current.newGame(); setPhase('menu') }}>Ke lobby</button></>}</div>}
   </>)
