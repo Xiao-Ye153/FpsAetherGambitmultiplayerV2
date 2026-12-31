@@ -5,7 +5,7 @@ Next.js 14 + three.js r128. Jalankan: `npm install && npm run dev`. Deploy: push
 ## Multiplayer (online 1 lawan 1)
 1. Pemain A: **Multiplayer → Buat Room**, lalu kirim kode 5 karakter (atau tombol **Bagikan link**).
 2. Pemain B: **Multiplayer → Gabung** dan ketik kodenya (atau buka link `?room=KODE`).
-3. Pilih battle spell, B tekan **Saya siap**, A tekan **Mulai pertandingan**.
+3. A memilih mode (Biasa / Duel), B tekan **Saya siap**, A tekan **Mulai pertandingan**.
 
 Langkah catur, duel FPS, item, dan hasil duel tersinkron. Host (pembuat room) menjadi penentu hasil duel.
 Uji di satu komputer: buka dua jendela berdampingan (jangan diminimalkan).
@@ -19,6 +19,11 @@ NEXT_PUBLIC_TURN_USER=...
 NEXT_PUBLIC_TURN_PASS=...
 ```
 Catatan: nilai `NEXT_PUBLIC_*` terlihat di browser; pakai kredensial yang dibatasi.
+
+## Mode permainan (lawan bot & multiplayer)
+- **Biasa:** catur standar tanpa duel. Tiap makan bidak langsung diputar animasi kill. Ada skak, skakmat, pat, en passant,
+  remis materi tidak cukup, pengulangan tiga kali, dan 50 langkah. Promosi pion otomatis jadi ratu.
+- **Duel:** tiap makan bidak diadu lewat duel FPS. Raja harus benar-benar dimakan (tidak ada aturan skakmat / en passant).
 
 ## Animasi kill
 Tiap tangkapan: pembuka, 2 jurus, lalu **pemanggilan titan 3D** (`lib/game/titans.ts`). Lihat semuanya di **Galeri animasi kill** di lobby.
@@ -46,8 +51,6 @@ components/Game.tsx    papan 3D, giliran, bot, alur duel
 components/Multiplayer.tsx  lobby multiplayer
 ```
 Grafik yang dipilih pemain tidak diturunkan otomatis lagi.
-
-Belum ada: en passant.
 
 Tekstur efek di `public/vfx/`: VFX Essentials Free (r1nzl3rrr), Pixel Dreamer Studio, dan Kenney (CC0).
 Boleh dipakai di game, tapi tekstur VFX Essentials / Pixel Dreamer tidak boleh disebar ulang sebagai paket tekstur.
