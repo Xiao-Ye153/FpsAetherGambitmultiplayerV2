@@ -4,12 +4,13 @@ import { Session, cleanCode, netError } from '../lib/net/session'
 import { SPELLS } from '../lib/game/kits'
 import { BGS } from '../lib/game/backgrounds'
 import { au } from '../lib/game/audio'
+import ModePick, { Mode } from './ModePick'
 
 type Seat = { name: string; spell: number; ready: boolean }
-type Room = { hostWhite: boolean; bg: number; host: Seat; guest: Seat | null }
+type Room = { mode: Mode; hostWhite: boolean; bg: number; host: Seat; guest: Seat | null }
 
 // Lobby khusus multiplayer: buat / gabung room pakai kode, pilih spell, siap, lalu mulai.
-export default function Multiplayer({ initialCode, spell, setSpell, bg, onBg, openGfx, openSet, onStart, onBack }: any) {
+export default function Multiplayer({ initialCode, initialMode, spell, setSpell, bg, onBg, openGfx, openSet, onStart, onBack }: any) {
   const [name, setName] = useState<string>(() => { try { return localStorage.getItem('ga_name') || '' } catch { return '' } })
   const [code, setCode] = useState<string>(cleanCode(initialCode || ''))
   const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [room, setRoom] = useState<Room | null>(null)
@@ -35,7 +36,7 @@ export default function Multiplayer({ initialCode, spell, setSpell, bg, onBg, op
     const s = new Session(); ses.current = s
     try { await s.create() } catch (e) { return reset(netError(e)) }
     if (ses.current !== s) return s.close()
-    show({ hostWhite: true, bg, host: { name: nick(), spell, ready: true }, guest: null }); setBusy('')
+    show({ mode: initialMode || 'duel', hostWhite: true, bg, host: { name: nick(), spell, ready: true }, guest: null }); setBusy('')
     offs.current = [
       s.on('hello', m => push({ ...rm.current!, guest: { name: String(m.name || 'Tamu').slice(0, 14), spell: m.spell | 0, ready: false } })),
       s.on('pref', m => { const r = rm.current!; if (r.guest) push({ ...r, guest: { ...r.guest, spell: m.spell ?? r.guest.spell, ready: m.ready ?? r.guest.ready } }) }),
@@ -70,7 +71,7 @@ export default function Multiplayer({ initialCode, spell, setSpell, bg, onBg, op
   const hostStart = () => {
     const r = rm.current!
     if (!r.guest?.ready) return
-    const match = { gid: 1 + (Math.random() * 1e6 | 0), hostWhite: r.hostWhite, bg: r.bg, names: { host: r.host.name, guest: r.guest.name }, spells: { host: r.host.spell, guest: r.guest.spell } }
+    const match = { gid: 1 + (Math.random() * 1e6 | 0), mode: r.mode, hostWhite: r.hostWhite, bg: r.bg, names: { host: r.host.name, guest: r.guest.name }, spells: { host: r.host.spell, guest: r.guest.spell } }
     ses.current!.send({ t: 'start', match }); start(match)
   }
   const link = () => `${location.origin}${location.pathname}?room=${ses.current?.code}`
@@ -88,7 +89,7 @@ export default function Multiplayer({ initialCode, spell, setSpell, bg, onBg, op
   if (!room) return <div className="mp">
     {header(() => { reset(); onBack() }, 'Lobby utama')}
     <h1 className="serif">Main Bareng</h1>
-    <p className="lead">Duel online 1 lawan 1: catur di papan, rebutan petak lewat pertarungan FPS.</p>
+    <p className="lead">Catur online 1 lawan 1. Main biasa, atau rebutan petak lewat duel FPS.</p>
     <label className="field">Nama kamu<input value={name} maxLength={14} placeholder="mis. Raka" onChange={e => setName(e.target.value)} /></label>
     <div className="mpcols">
       <section className="light">
@@ -129,8 +130,13 @@ export default function Multiplayer({ initialCode, spell, setSpell, bg, onBg, op
     </div>
     <div className="seats">{room.hostWhite ? <>{hostSeat}<i className="serif">vs</i>{guestSeat}</> : <>{guestSeat}<i className="serif">vs</i>{hostSeat}</>}</div>
     <div className="opts">
-      <h2 className="serif">Battle spell kamu</h2>
-      <div className="row">{SPELLS.map((s, i) => <button key={s.n} className={me?.spell === i ? 'on' : ''} onClick={() => { setSpell(i); mine({ spell: i }) }}><i>{s.i}</i>{s.n}</button>)}</div>
+      <h2 className="serif">Mode</h2>
+      <ModePick value={room.mode} disabled={!host} onChange={v => { const r = rm.current!; if (v !== r.mode) push({ ...r, mode: v, guest: r.guest && { ...r.guest, ready: false } }) }} />
+      {!host && <p className="hint">Mode dipilih host.</p>}
+      {room.mode === 'duel' && <>
+        <h2 className="serif">Battle spell kamu</h2>
+        <div className="row">{SPELLS.map((s, i) => <button key={s.n} className={me?.spell === i ? 'on' : ''} onClick={() => { setSpell(i); mine({ spell: i }) }}><i>{s.i}</i>{s.n}</button>)}</div>
+      </>}
       {host
         ? <div className="row">
           <button onClick={() => { const b = (rm.current!.bg + 1) % BGS.length; onBg(b); push({ ...rm.current!, bg: b }) }}>Arena: {BGS[room.bg]?.n}</button>
