@@ -9,6 +9,11 @@ const tone = (type: string, f0: number, f1: number, dur: number, vol: number, at
 const noise = (dur: number, f0: number, f1: number, vol: number, type = 'lowpass', at = 0) => { const a = ctx(), t = a.currentTime + at, buf = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = buf; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(f); f.connect(g); g.connect(out); s.start(t) }
 const synth: any = {
+  bell: () => { [110, 220, 277, 330, 587].forEach((f, i) => tone('sine', f, f * .995, 2.6, .16 / (1 + i * .4))); noise(.06, 3000, 800, .35, 'bandpass') },
+  clang: () => { [640, 913, 1470, 2210].forEach((f, i) => tone('square', f, f * .98, .45, .07 / (1 + i * .3))); noise(.09, 5000, 1500, .4, 'bandpass'); tone('sine', 90, 50, .25, .3) },
+  splash: () => { noise(1.2, 2600, 300, .75, 'bandpass'); noise(.8, 900, 120, .6); tone('sine', 120, 45, .5, .3) },
+  howl: () => { tone('sawtooth', 300, 520, .6, .09); tone('sine', 310, 540, .7, .18); tone('sine', 540, 380, 1, .14, .6) },
+  hiss: () => { noise(1.1, 6500, 3500, .3, 'bandpass'); noise(.6, 8000, 5000, .18, 'bandpass', .35) },
   roar: () => { tone('sawtooth', 170, 46, 1.4, .26); tone('square', 92, 40, 1.2, .14, .05); noise(1.3, 1500, 200, .5, 'bandpass'); noise(.9, 520, 90, .5) },
   gallop: () => { for (let i = 0; i < 9; i++) { noise(.07, 700, 120, .55, 'lowpass', i * .13 + (i % 3) * .02); tone('sine', 92, 45, .09, .24, i * .13) } },
   choir: () => [261.6, 329.6, 392, 523.3, 659.3].forEach((f, i) => { tone('sine', f, f * 1.01, 2.2, .085, i * .06); tone('triangle', f * 2, f * 2, 1.6, .028, i * .06) }),
