@@ -16,16 +16,16 @@ export const rim = (m: any, color: number, k = 1): any => {
 export const put = (p: any, geo: any, mat: any, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx): any => {
   const m: any = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); m.castShadow = true; p.add(m); return m
 }
-const aim = (o: any, dir: any) => { o.quaternion.setFromUnitVectors(new V(0, 1, 0), dir.clone().normalize()); return o }
-const bone = (p: any, a: any, b: any, r: number, mat: any) => { const d = b.clone().sub(a), m = put(p, new THREE.CylinderGeometry(r * .6, r, d.length(), 7), mat); m.position.copy(a).addScaledVector(d, .5); return aim(m, d) }
-const cyl = (a: number, b: number, h: number, n = 12) => new THREE.CylinderGeometry(a, b, h, n)
-const sph = (r: number, w = 18, h = 12) => new THREE.SphereGeometry(r, w, h)
-const dome = (r: number, part = .5) => new THREE.SphereGeometry(r, 20, 10, 0, TAU, 0, PI * part)
-const box = (a: number, b: number, c: number) => new THREE.BoxGeometry(a, b, c)
-const cone = (r: number, h: number, n = 8) => new THREE.ConeGeometry(r, h, n)
-const tor = (r: number, t: number, n = 32) => new THREE.TorusGeometry(r, t, 8, n)
-const oct = (r: number) => new THREE.OctahedronGeometry(r)
-const lathe = (pts: number[][], n = 20) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n)
+export const aim = (o: any, dir: any) => { o.quaternion.setFromUnitVectors(new V(0, 1, 0), dir.clone().normalize()); return o }
+export const bone = (p: any, a: any, b: any, r: number, mat: any) => { const d = b.clone().sub(a), m = put(p, new THREE.CylinderGeometry(r * .6, r, d.length(), 7), mat); m.position.copy(a).addScaledVector(d, .5); return aim(m, d) }
+export const cyl = (a: number, b: number, h: number, n = 12) => new THREE.CylinderGeometry(a, b, h, n)
+export const sph = (r: number, w = 18, h = 12) => new THREE.SphereGeometry(r, w, h)
+export const dome = (r: number, part = .5) => new THREE.SphereGeometry(r, 20, 10, 0, TAU, 0, PI * part)
+export const box = (a: number, b: number, c: number) => new THREE.BoxGeometry(a, b, c)
+export const cone = (r: number, h: number, n = 8) => new THREE.ConeGeometry(r, h, n)
+export const tor = (r: number, t: number, n = 32) => new THREE.TorusGeometry(r, t, 8, n)
+export const oct = (r: number) => new THREE.OctahedronGeometry(r)
+export const lathe = (pts: number[][], n = 20) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n)
 
 export function rockGeo(r = 1, detail = 1, rough = .25, seed = 0): any {
   const g: any = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position
