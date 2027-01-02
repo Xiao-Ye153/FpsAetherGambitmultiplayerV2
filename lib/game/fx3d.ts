@@ -50,9 +50,9 @@ export function shockwave(st: any, p: any, col: number, r: number, d = .8, withD
 }
 
 // ---------- serpihan 3D dengan gravitasi & pantulan (1 draw call) ----------
-export function shards(st: any, p: any, col: number, n = 30, spd = 7, size = .2, life = 1.8, mat?: any) {
+export function shards(st: any, p: any, col: number, n = 30, spd = 7, size = .2, life = 1.8, mat?: any, shape?: any) {
   const m = mat || std(col, { metalness: .5, roughness: .3, emissive: col, emissiveIntensity: .55, flatShading: true })
-  const geo = new THREE.TetrahedronGeometry(1, 0), im: any = new THREE.InstancedMesh(geo, m, n); im.frustumCulled = false; im.castShadow = true
+  const geo = shape || new THREE.TetrahedronGeometry(1, 0), im: any = new THREE.InstancedMesh(geo, m, n); im.frustumCulled = false; im.castShadow = true
   const o = new THREE.Object3D(), ps = Array.from({ length: n }, () => {
     const a = Math.random() * TAU, h = spd * (.2 + Math.random() * .65)
     return { p: p.clone(), v: new V(Math.cos(a) * h, spd * (.35 + Math.random() * .9), Math.sin(a) * h), r: new V(rnd(14), rnd(14), rnd(14)), s: size * (.45 + Math.random()) }
