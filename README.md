@@ -26,24 +26,27 @@ Catatan: nilai `NEXT_PUBLIC_*` terlihat di browser; pakai kredensial yang dibata
 - **Duel:** tiap makan bidak diadu lewat duel FPS. Raja harus benar-benar dimakan (tidak ada aturan skakmat / en passant).
 
 ## Animasi kill
-Tiap tangkapan: pembuka, 2 jurus, lalu **pemanggilan titan 3D** (`lib/game/titans.ts`). Lihat semuanya di **Galeri animasi kill** di lobby.
+30 animasi, 5 per jenis bidak; tiap animasi punya model 3D, gerakan kamera, dan efek hantaman sendiri.
+Dalam satu permainan kelimanya diputar bergiliran. Lihat semuanya di **Galeri animasi kill** di lobby.
 
-| Bidak | Titan |
+| Bidak | Animasi |
 |---|---|
-| Pion | Ksatria Raksasa, Pedang Surgawi |
-| Kuda | Kavaleri Api, Naga Zamrud |
-| Menteri | Seraphim, Naga Arkana |
-| Benteng | Golem Benteng, Meteor Benteng |
-| Ratu | Phoenix Abadi, Teratai Kristal |
-| Raja | Naga Emas, Raja Raksasa |
+| Pion | Ksatria Raksasa, Pedang Surgawi, Falanks Spartan, Algojo Kapak, Palu Penempa |
+| Kuda | Kavaleri Api, Centaur Pemanah, Kawanan Serigala, Banteng Baja, Griffin |
+| Menteri | Seraphim, Tangan Dewa, Lonceng Suci, Grimoire Terlarang, Lubang Hitam |
+| Benteng | Golem Benteng, Meteor, Meriam Perunggu, Gada Berantai, Kastil Bangkit |
+| Ratu | Phoenix Abadi, Teratai Kristal, Badai Petir, Tatapan Medusa, Kraken |
+| Raja | Naga Emas, Singa Emas, Penghakiman Anubis, Jam Pasir Waktu, Mahkota Agung |
 
 ## Struktur
 ```
 lib/engine/chess.ts    aturan catur
 lib/game/models3d.ts   model 3D prosedural (ksatria, naga, golem, phoenix, dll.)
-lib/game/titans.ts     adegan pemanggilan titan
+lib/game/titans.ts     daftar 30 animasi + 9 adegan pertama
+lib/game/anim/         21 adegan lainnya, dikelompokkan per bidak
+lib/game/director.ts   pembantu kamera & efek hantaman
 lib/game/fx3d.ts       efek 3D (bola api, gelombang kejut, serpihan, kawah, gerbang)
-lib/game/finishers.ts  60 animasi kill
+lib/game/finishers.ts  penghubung papan ke animasi kill
 lib/game/duel.ts       arena FPS, skill, AI, sinkronisasi online
 lib/game/gfx.ts        preset grafik, bloom, MSAA
 lib/net/session.ts     room & koneksi P2P
