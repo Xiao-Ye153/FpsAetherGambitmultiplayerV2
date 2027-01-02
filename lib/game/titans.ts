@@ -3,6 +3,13 @@ import { std, glow, put, greatSword, bladeGeo, knight, knightPose, capeWave, war
 import { fireball, fireShell, shockwave, shards, crater, spikes, portal, motes, dissolve, destroy, cracks, live, easeOut } from './fx3d'
 import { tex, sprite, decal } from './vfx'
 import { sfx } from './sfx'
+import { hit, slash, rings, dust, sparks, fissure } from './director'
+import { phalanx, execution, forge } from './anim/pawn'
+import { archer, wolfPack, ironBull, griffin } from './anim/knight'
+import { godHands, holyBell, grimoire, blackHole } from './anim/bishop'
+import { cannon, flail, citadel } from './anim/rook'
+import { tempest, medusa, kraken } from './anim/queen'
+import { goldenLion, anubis, chronos, coronation } from './anim/king'
 // Adegan pemanggilan titan 3D (puncak animasi kill).
 // c = { st, cx, g: penyerang, V: posisi korban, D: arah serang, v: bidak korban, hit(), title() }
 const V = THREE.Vector3, PI = Math.PI, TAU = PI * 2, UP = new THREE.Vector3(0, 1, 0)
@@ -36,10 +43,9 @@ export function boom3d(c: any, col: number, r = 4.5) {
 }
 
 // ---------- PION & RAJA: ksatria / raja raksasa menebas ----------
-async function knightSeq(c: any, col: number, crown = false) {
-  const { st, V: P, D } = c, s = crown ? 1.15 : 1.05
-  c.title(crown ? 'RAJA RAKSASA' : 'KSATRIA RAKSASA')
-  const home = P.clone().addScaledVector(D, -5 * s), kn = knight(col, crown)
+async function knightSeq(c: any, col: number) {
+  const { st, V: P, D } = c, s = 1.05
+  const home = P.clone().addScaledVector(D, -5 * s), kn = knight(col)
   kn.scale.setScalar(s); kn.position.copy(home).setY(-11); face(kn, D); knightPose(kn, -.35); st.scene.add(kn)
   const stop = live(st, t => capeWave(kn, t))
   sfx('rumble')
@@ -57,10 +63,8 @@ async function knightSeq(c: any, col: number, crown = false) {
   await wait(c, .25)
   sfx('whoosh')
   await st.tw(.16, (k: number) => { knightPose(kn, lerp(-3.5, -.6, k * k)); kn.position.copy(home).addScaledVector(D, -.35 + .35 * k) })
-  boom3d(c, col, 5)
-  const S = side(c)
-  spikes(st, [1.4, 2.4, 3.4, 4.4].flatMap(f => [-1, 1].map(k => P.clone().addScaledVector(D, f).addScaledVector(S, k * f * .42))), std(col, { emissive: col, emissiveIntensity: .7, metalness: .6, roughness: .2, flatShading: true }), 1.7, .28)
-  if (crown) for (const p of ring(P, 3.8, 8)) { const sw = greatSword(2.6, col); sw.rotation.x = PI; sw.position.set(p.x, 14, p.z); st.scene.add(sw); st.tw(.35 + Math.random() * .25, (k: number) => sw.position.y = 14 - 11.6 * k * k).then(() => wait(c, .9)).then(() => dissolve(st, sw, col, .5)) }
+  hit(c, '#dff2ff', 1.7); sfx('boom'); sfx('clang')
+  fissure(c, P, D, col, 10); slash(c, P.clone().addScaledVector(D, -.4).setY(2.4), col, 4, 0, Math.atan2(-D.z, D.x), -PI * .22, .55); sparks(c, P.clone().setY(.4), col, 50, 11); dust(c, P.clone().setY(.3), 0x8a7a6a, 18, 3.6, .9, 1.6)
   cam(c, rel(c, 3.6, 10, 2.8), rel(c, -2.4, 0, 3.2), .9, 50)
   await wait(c, 1.1)
   gate.close()
@@ -71,7 +75,6 @@ async function knightSeq(c: any, col: number, crown = false) {
 // ---------- PION: pedang surgawi ----------
 async function swordSeq(c: any, col: number) {
   const { st, V: P } = c
-  c.title('PEDANG SURGAWI')
   const gate = portal(st, P.clone().setY(13.5), col, 3.4, new V(0, -1, 0))
   cam(c, rel(c, 5.5, 8, 1.1), rel(c, 0, 0, 7), .55, 54)
   sfx('choir')
@@ -90,7 +93,9 @@ async function swordSeq(c: any, col: number) {
   sfx('charge')
   await st.tw(.4, (k: number) => { big.position.y = 17 + Math.sin(k * PI) * 1.3; big.rotation.y = yawCam + k * PI * 2 })
   await st.tw(.2, (k: number) => big.position.y = 17 - 9.7 * k * k)
-  boom3d(c, col, 6)
+  hit(c, '#fff2c0', 1.8); sfx('boom'); sfx('bell')
+  for (let i = 0; i < 4; i++) wait(c, i * .09 + .001).then(() => rings(c, P.clone().setY(.4 + i * 1.7), UP, col, 1, 7 - i, 0, .65))
+  shards(st, P.clone().setY(.5), col, 40, 9, .2, 1.9); shockwave(st, P, col, 9, .9, true); cracks(st, P, col, 10)
   spikes(st, ring(P, 3.9, 14, .2), std(col, { emissive: col, emissiveIntensity: .8, metalness: .6, roughness: .2, flatShading: true }), 2.2, .32, .02)
   cam(c, rel(c, 9.5, 7.5, 5), rel(c, 0, 0, 3.2), 1, 48)
   await wait(c, 1.2)
@@ -101,7 +106,6 @@ async function swordSeq(c: any, col: number) {
 // ---------- KUDA: kavaleri api ----------
 async function riderSeq(c: any, col: number) {
   const { st, V: P, D } = c, S = side(c), s = 1.15
-  c.title('KAVALERI API')
   const h = warhorse(col); face(h, D)
   const off = S.clone().multiplyScalar(.62 * s) // supaya ujung tombak tepat ke korban
   const at = (d: number) => P.clone().add(off).addScaledVector(D, d).setY(0)
@@ -121,7 +125,9 @@ async function riderSeq(c: any, col: number) {
   sfx('charge')
   const lance = h.userData.lance
   await st.tw(.3, (k: number) => { h.position.copy(at(lerp(-7.4, -4.4, k * k))); h.position.y = Math.sin(k * PI) * .7; lance.rotation.x = .62 * k })
-  boom3d(c, col, 4.6)
+  hit(c, '#ffd0a0', 1.6); sfx('boom'); sfx('clang')
+  spikes(st, [1, 2, 3, 4, 5].flatMap(f => [-1, 0, 1].map(k => P.clone().addScaledVector(D, f * 1.1).addScaledVector(side(c), k * f * .55))), std(0x5a3a2a, { emissive: col, emissiveIntensity: .6, roughness: .8, flatShading: true }), 1.9, .34, .016)
+  sparks(c, P.clone().setY(1.4), col, 60, 12); dust(c, P.clone().addScaledVector(D, 1.5).setY(.3), 0x9a7a5a, 18, 3.4, .9, 1.4)
   gate.close()
   cam(c, rel(c, 9, 13, 1.6), rel(c, .5, 0, 3.6), .5, 54)
   await st.tw(.85, (k: number) => { h.position.copy(at(lerp(-4.4, 6.6, k))); h.position.y = Math.sin(k * PI) * 3.6; h.rotation.x = -Math.cos(k * PI) * .36; lance.rotation.x = .62 * (1 - Math.min(1, k * 2)) })
@@ -132,9 +138,8 @@ async function riderSeq(c: any, col: number) {
 }
 
 // ---------- NAGA (kuda, menteri, raja) ----------
-async function dragonSeq(c: any, col: number, belly: number, name: string, fire: number) {
+async function dragonSeq(c: any, col: number, belly: number, fire: number) {
   const { st, V: P, D } = c
-  c.title(name)
   const d = dragon(col, belly), hover = rel(c, -7.2, .6, 4.6), big = 1.4
   d.userData.head.scale.setScalar(big); d.userData.segs.forEach((o: any) => o.scale.setScalar(big))
   const curve: any = new THREE.CatmullRomCurve3([rel(c, -17, -3, 15), rel(c, -10, 8, 9), rel(c, 1, 9.5, 5.5), rel(c, 8, 1, 6.5), rel(c, 1, -8.5, 5), rel(c, -8, -7, 5.6), rel(c, -11, 0, 5.6), hover, rel(c, -2, .3, 3.8), rel(c, 3.5, 0, 5.5), rel(c, 9, -3, 11), rel(c, 12, -7, 22)])
@@ -168,7 +173,9 @@ async function dragonSeq(c: any, col: number, belly: number, name: string, fire:
     await wait(c, .09)
   }
   await wait(c, .18)
-  boom3d(c, fire, 4.8)
+  hit(c, '#ffd070', 1.7); sfx('boom'); sfx('thunder')
+  for (let i = 0; i < 6; i++) wait(c, i * .08 + .001).then(() => fireball(st, P.clone().setY(.8 + i * 1.25), fire, 2.9 - i * .3, 1.05))
+  cracks(st, P, fire, 10); shards(st, P.clone().setY(.5), fire, 40, 8, .18, 2)
   aimAt = null
   await st.tw(.3, (k: number) => jaw = .75 * (1 - k))
   cam(c, rel(c, -11, 8, 1.8), rel(c, 4, -1, 8), .7, 54)
@@ -181,7 +188,6 @@ async function dragonSeq(c: any, col: number, belly: number, name: string, fire:
 // ---------- MENTERI: seraphim ----------
 async function seraphSeq(c: any, col: number) {
   const { st, V: P, D } = c, s = 1.3
-  c.title('SERAPHIM')
   const a = seraph(col), home = P.clone().addScaledVector(D, -5.6)
   a.scale.setScalar(s); face(a, D); a.position.copy(home).setY(17); st.scene.add(a)
   let fold = 1
@@ -209,7 +215,9 @@ async function seraphSeq(c: any, col: number) {
   sfx('whoosh')
   const from = sp.position.clone(), to = P.clone().setY(1.6)
   await st.tw(.22, (k: number) => { sp.position.lerpVectors(from, to, k * k); a.userData.armR.rotation.z = 2.8 - 2.2 * k })
-  boom3d(c, col, 5.2)
+  hit(c, '#f4e8ff', 1.5); sfx('bell'); sfx('choir')
+  for (const [n, col2] of [[UP, col], [D, 0xfff0b0], [side(c), 0xffffff]] as any[]) rings(c, P.clone().setY(2), n, col2, 2, 5.5, .16, .9)
+  motes(st, P.clone(), 0xfff0c0, 120, 2.6, 4.5, 1.8); sparks(c, P.clone().setY(1.6), 0xfff4d0, 40, 9)
   spikes(st, ring(P, 3, 10), std(0xffffff, { emissive: col, emissiveIntensity: .7, metalness: .5, roughness: .15, flatShading: true }), 2.4, .26, .025)
   cam(c, rel(c, 5, 10.5, 3.6), rel(c, -2.4, 0, 4), .8, 50)
   await wait(c, 1)
@@ -223,7 +231,6 @@ async function seraphSeq(c: any, col: number) {
 // ---------- BENTENG: golem ----------
 async function golemSeq(c: any, col: number) {
   const { st, V: P, D } = c
-  c.title('GOLEM BENTENG')
   const gm = golem(col, lava()), home = P.clone().addScaledVector(D, -3.1)
   gm.position.copy(home); face(gm, D); st.scene.add(gm)
   const { arms, core } = gm.userData
@@ -248,7 +255,8 @@ async function golemSeq(c: any, col: number) {
   await wait(c, .18)
   sfx('whoosh')
   await st.tw(.17, (k: number) => { arms.forEach((a: any) => a.rotation.x = lerp(-2.9, -.65, k * k)); gm.rotation.x = lerp(-.18, .45, k * k) })
-  boom3d(c, col, 5.6)
+  hit(c, '#ffb060', 2.2); sfx('boom'); sfx('rumble')
+  crater(st, P, col, 3, 1.8); cracks(st, P, col, 11); dust(c, P.clone().setY(.3), 0x8a7a6a, 28, 5, 1.2, 2, 1.8); shards(st, P.clone().setY(.4), 0x8a8078, 40, 9, .34, 2.1)
   spikes(st, [...ring(P, 3.4, 12), ...ring(P, 4.8, 16, .3)], std(0x8a7a6a, { roughness: .9, metalness: .05, emissive: col, emissiveIntensity: .25, flatShading: true }), 2.1, .42, .015)
   cam(c, rel(c, 6, 9.5, 2.6), rel(c, -2, 0, 3), .8, 50)
   await wait(c, 1.15)
@@ -259,7 +267,6 @@ async function golemSeq(c: any, col: number) {
 // ---------- BENTENG: meteor ----------
 async function meteorSeq(c: any, col: number) {
   const { st, V: P } = c
-  c.title('METEOR BENTENG')
   const m: any = meteor(col, lava()), shell = fireShell(col, 2.8); m.add(shell)
   const from = rel(c, -14, -11, 22), mid = rel(c, -8, -6.5, 15), hit = P.clone().setY(1.4)
   m.position.copy(from); m.scale.setScalar(.2); st.scene.add(m)
@@ -288,7 +295,6 @@ async function meteorSeq(c: any, col: number) {
 // ---------- MENTERI RATU: phoenix ----------
 async function phoenixSeq(c: any, col: number) {
   const { st, V: P, D, g } = c, s = 1.4
-  c.title('PHOENIX ABADI')
   const ph = phoenix(col), A = g.position.clone().setY(0)
   const curve = new THREE.CatmullRomCurve3([A.clone().setY(.6), A.clone().addScaledVector(D, -1.5).setY(3.6), rel(c, -7, 6.5, 7), rel(c, 1, 8.5, 9), rel(c, 6, 0, 10), rel(c, 1, -7.5, 9), rel(c, -8, -3, 9.5), rel(c, -5, 0, 5.8), P.clone().setY(1.3)])
   const fly = (u: number) => { ph.position.copy(curve.getPointAt(u)); if (u < .99) ph.lookAt(curve.getPointAt(Math.min(1, u + .012))) }
@@ -307,7 +313,9 @@ async function phoenixSeq(c: any, col: number) {
   cam(c, rel(c, 5, 12, 3), rel(c, -2.6, 0, 4.6), .5, 52)
   sfx('charge'); sfx('roar')
   await st.tw(.75, (k: number) => { fly(.74 + .26 * k * k); sweep = Math.min(1, k * 2) })
-  boom3d(c, 0xff7a1a, 5.6)
+  hit(c, '#ffb050', 1.8); sfx('boom'); sfx('whoosh')
+  ring(P, 3.2, 10).forEach((q, i) => wait(c, i * .03 + .001).then(() => fireball(st, q.setY(.9), i % 2 ? 0xff7a1a : col, 1.7, .95)))
+  fireball(st, P.clone().setY(1.4), 0xffc040, 2.4, .9); rings(c, P.clone().setY(.3), UP, 0xffa030, 3, 7, .1, .7); motes(st, P.clone(), 0xffb040, 120, 3.4, 5, 1.8); cracks(st, P, 0xff7a1a, 8)
   ph.visible = false
   await wait(c, .5)
   // lahir kembali dari api
@@ -322,7 +330,6 @@ async function phoenixSeq(c: any, col: number) {
 // ---------- RATU: teratai kristal ----------
 async function lotusSeq(c: any, col: number) {
   const { st, V: P, v } = c
-  c.title('TERATAI KRISTAL')
   const l = lotus(col); l.position.copy(P); l.scale.setScalar(.01); lotusOpen(l, 0); st.scene.add(l)
   cam(c, rel(c, 5, 6.5, 2.8), P.clone().setY(1.4), .45, 48)
   sfx('choir'); const gate = portal(st, P.clone().setY(.1), col, 3.3, UP)
@@ -342,22 +349,27 @@ async function lotusSeq(c: any, col: number) {
   await st.tw(.45, (k: number) => { l.scale.setScalar(1.25 * (1 - .07 * Math.sin(k * PI * 3))); light(c, P.clone().setY(2.5), col, 3 + 8 * k, 1) })
   const crystal = std(col, { emissive: col, emissiveIntensity: .7, metalness: .6, roughness: .1, flatShading: true })
   destroy(st, l)
-  boom3d(c, col, 4.8)
+  hit(c, '#e8ffff', 1.5); sfx('clang'); sfx('bell'); rings(c, P.clone().setY(2.4), side(c), 0xffffff, 3, 6, .09, .6); rings(c, P.clone().setY(.3), UP, col, 3, 8, .1, .7)
   shards(st, P.clone().setY(2.4), col, 100, 10, .3, 2.2, crystal)
   cam(c, rel(c, 6, 10, 4), P.clone().setY(2), .9, 50)
   gate.close()
   await wait(c, 1.3)
 }
 
-export const TITANS: Record<string, ((c: any, col: number) => Promise<any>)[]> = {
-  p: [(c, col) => knightSeq(c, col), swordSeq],
-  n: [riderSeq, c => dragonSeq(c, 0x138a58, 0xd6f29a, 'NAGA ZAMRUD', 0x5affa0)],
-  b: [seraphSeq, c => dragonSeq(c, 0x4a1e9a, 0xc79cff, 'NAGA ARKANA', 0xb060ff)],
-  r: [golemSeq, meteorSeq],
-  q: [phoenixSeq, lotusSeq],
-  k: [c => dragonSeq(c, 0xb8720c, 0xffedaa, 'NAGA EMAS', 0xffa828), (c, col) => knightSeq(c, col, true)]
+// 5 animasi per jenis bidak (30 total); tiap animasi punya model, kamera, dan efek hantaman sendiri
+export const TITANS: Record<string, ((c: any) => Promise<any>)[]> = {
+  p: [c => knightSeq(c, 0x9fd8ff), c => swordSeq(c, 0xffd860), phalanx, execution, forge],
+  n: [c => riderSeq(c, 0xff7a2a), archer, wolfPack, ironBull, griffin],
+  b: [c => seraphSeq(c, 0xd0a0ff), godHands, holyBell, grimoire, blackHole],
+  r: [c => golemSeq(c, 0xff8a2a), c => meteorSeq(c, 0xff5a20), cannon, flail, citadel],
+  q: [c => phoenixSeq(c, 0xff6ad5), c => lotusSeq(c, 0x9fe8ff), tempest, medusa, kraken],
+  k: [c => dragonSeq(c, 0xb8720c, 0xffedaa, 0xffa828), goldenLion, anubis, chronos, coronation]
 }
 export const TITAN_NAMES: Record<string, string[]> = {
-  p: ['Ksatria Raksasa', 'Pedang Surgawi'], n: ['Kavaleri Api', 'Naga Zamrud'], b: ['Seraphim', 'Naga Arkana'],
-  r: ['Golem Benteng', 'Meteor Benteng'], q: ['Phoenix Abadi', 'Teratai Kristal'], k: ['Naga Emas', 'Raja Raksasa']
+  p: ['Ksatria Raksasa', 'Pedang Surgawi', 'Falanks Spartan', 'Algojo Kapak', 'Palu Penempa'],
+  n: ['Kavaleri Api', 'Centaur Pemanah', 'Kawanan Serigala', 'Banteng Baja', 'Griffin'],
+  b: ['Seraphim', 'Tangan Dewa', 'Lonceng Suci', 'Grimoire Terlarang', 'Lubang Hitam'],
+  r: ['Golem Benteng', 'Meteor', 'Meriam Perunggu', 'Gada Berantai', 'Kastil Bangkit'],
+  q: ['Phoenix Abadi', 'Teratai Kristal', 'Badai Petir', 'Tatapan Medusa', 'Kraken'],
+  k: ['Naga Emas', 'Singa Emas', 'Penghakiman Anubis', 'Jam Pasir Waktu', 'Mahkota Agung']
 }
