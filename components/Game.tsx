@@ -73,8 +73,9 @@ export default function Game() {
     const glide = (p: any, l: any, d: number) => { const id = takeCam(), p0 = cin.pos.clone(), l0 = cin.look.clone(); return st.tw(d, (k: number) => { if (id !== cin.id) return; k = ease(k); cin.pos.lerpVectors(p0, p, k); cin.look.lerpVectors(l0, l, k) }) }
     const cx = {
       cam: (p: any, l: any, d: number) => glide(fit(p, l), l.clone(), d),
+      go: (p: any, l: any, d: number) => glide(p.clone(), l.clone(), d), aspect: () => cam.aspect, // posisi sudah dihitung pas oleh sutradara
       back: () => glide(camPos(), tgt.clone(), .6),
-      follow: (f: () => any[], d: number) => { const id = takeCam(); return st.tw(d, () => { if (id !== cin.id) return; const [p, l] = f(); cin.pos.lerp(fit(p, l), .07); cin.look.lerp(l, .12) }) },
+      follow: (f: () => any[], d: number, exact?: boolean) => { const id = takeCam(); return st.tw(d, () => { if (id !== cin.id) return; const [p, l] = f(); cin.pos.lerp(exact ? p : fit(p, l), exact ? .11 : .07); cin.look.lerp(l, exact ? .18 : .12) }) },
       fov: (f: number) => { cin.fov = f }, slow: (k: number, ms: number) => { A.ts = k; setTimeout(() => { A.ts = 1 }, ms) },
       flash: (col: string, o = .8) => { const e = document.getElementById('flash'); if (!e) return; e.style.transition = 'none'; e.style.background = col; e.style.opacity = String(o); requestAnimationFrame(() => requestAnimationFrame(() => { e.style.transition = 'opacity .6s'; e.style.opacity = '0' })) },
       reset: () => { cin.on = false; cin.id++; cin.fov = 42; A.ts = 1 },
@@ -126,8 +127,8 @@ export default function Game() {
     const kill = async (m: any, att: boolean) => {
       const fs = att ? m.f : m.t, vs = att ? (m.ep ?? m.t) : m.f, f: any = pcs.children.find((c: any) => c.userData.sq === fs), v: any = pcs.children.find((c: any) => c.userData.sq === vs); if (!f || !v) return
       const ty = S.b[fs].toLowerCase(), list = FINISH[ty]
-      // multiplayer: kedua layar harus memutar animasi yang sama
-      const idx = A.match ? (A.duelId * 7 + m.f * 5 + m.t * 3) % list.length : Math.random() * list.length | 0
+      // bergiliran supaya kelima animasi tiap bidak kelihatan; di multiplayer kedua layar memakai urutan yang sama
+      const n = A.kc[ty] = (A.kc[ty] ?? (A.match ? A.game : Math.random() * 5 | 0)) + 1, idx = n % list.length
       await cinematic(f, v, ty, wp(fs), wp(vs), isW(S.b[vs]), list[idx])
     }
     const play = async (m: any) => {
@@ -170,7 +171,7 @@ export default function Game() {
       pd += Math.abs(dx) + Math.abs(dy); if (pd > 10) { drag = true; orb.az -= dx * .006; orb.el = cl(orb.el + dy * .005, .3, 1.4) } p.x = e.clientX; p.y = e.clientY }
     const up = (e: PointerEvent) => { if (ptr.has(e.pointerId) && !drag && ptr.size === 1) click(e); ptr.delete(e.pointerId) }, wheel = (e: WheelEvent) => { orb.d = cl(orb.d + e.deltaY * .01, 5, 30) }
     const cvEl = cv.current!; cvEl.addEventListener('pointerdown', down); cvEl.addEventListener('wheel', wheel, { passive: true }); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
-    A.newGame = () => { A.epoch = (A.epoch || 0) + 1; S = init(); sel = -1; moves = []; busy = false; A.ply = 0; A.inbox = []; A.ended = false; A.quiet = 0; A.seen = { [posKey()]: 1 }; setDrawn(''); cx.reset(); sync(); mark(); setInfo(turnText()) }
+    A.newGame = () => { A.epoch = (A.epoch || 0) + 1; S = init(); sel = -1; moves = []; busy = false; A.ply = 0; A.inbox = []; A.ended = false; A.kc = {}; A.quiet = 0; A.seen = { [posKey()]: 1 }; setDrawn(''); cx.reset(); sync(); mark(); setInfo(turnText()) }
     // ---------- multiplayer ----------
     A.startMatch = (ses: Session, raw: any) => {
       A.offs?.forEach((f: any) => f()); A.ses = ses
@@ -226,7 +227,7 @@ export default function Game() {
     {phase === 'board' && !preview && <><div className="top serif" style={{ top: 'calc(66px + env(safe-area-inset-top,0px))' }}>{info}{match && <small className="vsline">{match.mode === 'normal' ? 'Biasa' : 'Duel'}: {match.me} ({match.white ? 'Putih' : 'Hitam'}) vs {match.foe}{ping ? ` · ${ping} ms` : ''}</small>}</div><div style={{ position: 'fixed', right: 12, top: 'calc(10px + env(safe-area-inset-top,0px))', display: 'flex', gap: 8 }}><button onClick={full}>⛶</button><button onClick={() => setGp(true)}>Grafik</button><button onClick={() => pickBg((bg + 1) % BGS.length)}>Latar</button><button onClick={() => pick((skin + 1) % SKINS.length)}>Model</button>{match && <button onClick={() => { if (confirm('Keluar dari pertandingan?')) api.current.leave() }}>Keluar</button>}{!match && !killing && <button onClick={() => { if (confirm('Kembali ke lobby? Permainan ini diulang dari awal.')) { api.current.newGame(); setPhase('menu') } }}>Lobby</button>}</div></>}
     {phase === 'menu' && !gp && !mpOpen && !gallery && <Lobby diff={diff} setDiff={(i: number) => { setDiff(i); api.current.diff = i }} spell={spell} setSpell={chooseSpell} skinName={SKINS[skin].n} nextSkin={() => pick((skin + 1) % SKINS.length)} bgName={BGS[bg].n} nextBg={() => pickBg((bg + 1) % BGS.length)} openGfx={() => setGp(true)} openSet={() => setSetOpen(true)} full={full} openMp={() => { au(); setMpOpen(true) }} openGallery={() => { au(); setGallery(true) }} mode={mode} setMode={setMode} start={() => { au(); api.current.mode = mode; api.current.newGame(); setPhase('board') }} />}
     {phase === 'menu' && mpOpen && <Multiplayer initialCode={join} initialMode={mode} spell={spell} setSpell={chooseSpell} bg={bg} onBg={pickBg} openGfx={() => setGp(true)} openSet={() => setSetOpen(true)} onStart={(s: Session, m: any) => { au(); api.current.startMatch(s, m) }} onBack={() => { setMpOpen(false); setJoin(''); history.replaceState(null, '', location.pathname) }} />}
-    {phase === 'menu' && gallery && <div className="ov gal"><h1 className="serif">Galeri Kill</h1><p>Tonton pemanggilan titan tiap bidak.</p><div className="galgrid">{Object.keys(TITAN_NAMES).map(t => <div key={t}><b className="serif">{NAME[t]}</b>{TITAN_NAMES[t].map((n, j) => <button key={n} onClick={() => api.current.preview(t, j + 2 * (Math.random() * 5 | 0))}>{n}</button>)}</div>)}</div><button onClick={() => setGallery(false)}>Tutup</button></div>}
+    {phase === 'menu' && gallery && <div className="ov gal"><h1 className="serif">Galeri Kill</h1><p>30 animasi kill: 5 untuk tiap bidak.</p><div className="galgrid">{Object.keys(TITAN_NAMES).map(t => <div key={t}><b className="serif">{NAME[t]}</b>{TITAN_NAMES[t].map((n, j) => <button key={n} onClick={() => api.current.preview(t, j)}>{n}</button>)}</div>)}</div><button onClick={() => setGallery(false)}>Tutup</button></div>}
     {killing && <button className="skip" onClick={() => { api.current.skip = true }}>Lewati ⏭</button>}
     {phase === 'vs' && <div className="vs serif"><div className="a">{NAME[vs[0]]}</div><div className="b">{NAME[vs[1]]}</div><div className="vsm serif">Vs</div></div>}
     {phase === 'duel' && <>
